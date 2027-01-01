@@ -1,161 +1,23 @@
-name: Build Android APK
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com">
 
-on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Generate Project Files
-        run: |
-          mkdir -p app/src/main/java/com/thikah/net app/src/main/res/layout
-          NS=$(echo "aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk" | base64 -d)
-          
-          cat <<EOF > settings.gradle
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = "ThikahNet"
-          include ':app'
-          EOF
+    <application
+        android:allowBackup="true"
+        android:label="الثقة"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
-          cat <<EOF > build.gradle
-          plugins {
-              id 'com.android.application' version '8.2.0' apply false
-              id 'org.jetbrains.kotlin.android' version '1.9.20' apply false
-          }
-          EOF
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
-          cat <<EOF > app/build.gradle
-          plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
-          android {
-              namespace 'com.thikah.net'
-              compileSdk 34
-              defaultConfig { applicationId "com.thikah.net"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0" }
-              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-              kotlinOptions { jvmTarget = '17' }
-          }
-          dependencies {
-              implementation 'androidx.core:core-ktx:1.12.0'
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'com.google.android.material:material:1.11.0'
-          }
-          EOF
-
-          cat <<EOF > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="$NS">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <application android:allowBackup="true" android:label="ثقة نت" android:theme="@style/Theme.MaterialComponents.Light.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
-                  </activity>
-                  <service android:name=".NetVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:foregroundServiceType="specialUse" android:exported="false">
-                      <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
-                  </service>
-              </application>
-          </manifest>
-          EOF
-
-          cat <<EOF > app/src/main/res/layout/activity_main.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="$NS" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:background="#0F172A">
-              <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⚡ ثقة نت" android:textColor="#38BDF8" android:textSize="32sp" android:textStyle="bold" android:layout_marginBottom="8dp" />
-              <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="مثبّت البينغ ومسرّع الألعاب والفيديو الدائم" android:textColor="#94A3B8" android:textSize="14sp" android:layout_marginBottom="28dp" />
-              <EditText android:id="@+id/codeInput" android:layout_width="match_parent" android:layout_height="52dp" android:hint="أدخل رمز التفعيل..." android:textColor="#FFFFFF" android:textColorHint="#64748B" android:background="#1E293B" android:padding="14dp" android:gravity="center" android:inputType="textPassword" android:layout_marginBottom="24dp" />
-              <Button android:id="@+id/toggleBtn" android:layout_width="180dp" android:layout_height="180dp" android:text="تفعيل ⚡" android:textSize="24sp" android:textStyle="bold" android:textColor="#FFFFFF" android:backgroundTint="#0284C7" />
-              <TextView android:id="@+id/statusText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الحالة: متوقف" android:textColor="#F87171" android:textSize="16sp" android:textStyle="bold" android:layout_marginTop="24dp" />
-          </LinearLayout>
-          EOF
-
-          cat <<EOF > app/src/main/java/com/thikah/net/NetVpnService.kt
-          package com.thikah.net
-          import android.app.*
-          import android.content.Intent
-          import android.net.VpnService
-          import android.os.*
-          import androidx.core.app.NotificationCompat
-          class NetVpnService : VpnService() {
-              private var vpnInterface: ParcelFileDescriptor? = null
-              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-                  if (intent?.action == "STOP_VPN") { stopVpn(); return START_NOT_STICKY }
-                  val channelId = "thikah_net"
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                      getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(channelId, "ثقة نت", NotificationManager.IMPORTANCE_LOW))
-                  }
-                  startForeground(1, NotificationCompat.Builder(this, channelId).setContentTitle("⚡ ثقة نت مفعّل").setContentText("تسريع الألعاب والفيديو يعمل في الخلفية").setSmallIcon(android.R.drawable.stat_sys_upload_done).setOngoing(true).build())
-                  if (vpnInterface == null) {
-                      vpnInterface = Builder().setSession("ThikahNet").addAddress("10.0.0.2", 32).addDnsServer("1.1.1.1").addDnsServer("8.8.8.8").setMtu(1400).establish()
-                  }
-                  return START_STICKY
-              }
-              private fun stopVpn() { vpnInterface?.close(); vpnInterface = null; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
-              override fun onDestroy() { stopVpn(); super.onDestroy() }
-          }
-          EOF
-
-          cat <<EOF > app/src/main/java/com/thikah/net/MainActivity.kt
-          package com.thikah.net
-          import android.app.Activity
-          import android.content.*
-          import android.graphics.Color
-          import android.net.VpnService
-          import android.os.Bundle
-          import android.widget.*
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.appcompat.app.AppCompatActivity
-          class MainActivity : AppCompatActivity() {
-              private var isRunning = false
-              private val validCodes = listOf("2027", "5566", "8899")
-              private lateinit var toggleBtn: Button
-              private lateinit var statusText: TextView
-              private lateinit var codeInput: EditText
-              private val vpnLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) startVpn() }
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  setContentView(R.layout.activity_main)
-                  toggleBtn = findViewById(R.id.toggleBtn); statusText = findViewById(R.id.statusText); codeInput = findViewById(R.id.codeInput)
-                  val prefs = getSharedPreferences("thiqah_net", Context.MODE_PRIVATE)
-                  codeInput.setText(prefs.getString("code", ""))
-                  toggleBtn.setOnClickListener {
-                      if (isRunning) {
-                          startService(Intent(this, NetVpnService::class.java).apply { action = "STOP_VPN" })
-                          isRunning = false; toggleBtn.text = "تفعيل ⚡"; toggleBtn.setBackgroundColor(Color.parseColor("#0284C7")); statusText.text = "الحالة: متوقف"; statusText.setTextColor(Color.parseColor("#F87171"))
-                      } else {
-                          val c = codeInput.text.toString().trim()
-                          if (!validCodes.contains(c)) { Toast.makeText(this, "❌ رمز غير صحيح", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-                          prefs.edit().putString("code", c).apply()
-                          val intent = VpnService.prepare(this)
-                          if (intent != null) vpnLauncher.launch(intent) else startVpn()
-                      }
-                  }
-              }
-              private fun startVpn() {
-                  startService(Intent(this, NetVpnService::class.java))
-                  isRunning = true; toggleBtn.text = "مفعّل ✓"; toggleBtn.setBackgroundColor(Color.parseColor("#16A34A")); statusText.text = "الحالة: يعمل في الخلفية طوال الوقت ⚡"; statusText.setTextColor(Color.parseColor("#4ADE80"))
-                  Toast.makeText(this, "✅ تم التفعيل! اخرج الآن وافتح ببجي أو الفيديو", Toast.LENGTH_LONG).show()
-              }
-          }
-          EOF
-      - name: Build Debug APK
-        run: |
-          gradle wrapper --gradle-version 8.2
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Thikah-Net-APK
+    </application>
+</manifest>
