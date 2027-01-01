@@ -1,23 +1,34 @@
 package com.thikah.net
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.nio.ByteBuffer
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 class DnsVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    // استخدام مجمع خيوط ثابت وسريع لمنع اختناق المعالج وتذبذب البينج
+    private val executor = Executors.newFixedThreadPool(8)
 
     companion object {
         const val ACTION_CONNECT = "com.thikah.net.START"
         const val ACTION_DISCONNECT = "com.thikah.net.STOP"
+        private const val CHANNEL_ID = "ThikahNetVpnChannel"
+        private const val NOTIFICATION_ID = 101
         var isRunning = false
     }
 
@@ -27,8 +38,48 @@ class DnsVpnService : VpnService() {
             return START_NOT_STICKY
         }
 
+        startForegroundServiceNotification()
+        acquireWakeLock()
         startVpn()
         return START_STICKY
+    }
+
+    private fun startForegroundServiceNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Thikah Net Turbo Service",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        val notification = builder
+            .setContentTitle("Thikah Net Turbo")
+            .setContentText("تثبيت الاتصال وتسريع استجابة الألعاب نشط")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .build()
+
+        startForeground(NOTIFICATION_ID, notification)
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock == null) {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "ThikahNET::TurboWakeLock"
+            )
+            wakeLock?.acquire(10 * 60 * 60 * 1000L) // 10 ساعات كحد أقصى
+        }
     }
 
     private fun startVpn() {
@@ -37,9 +88,15 @@ class DnsVpnService : VpnService() {
         val builder = Builder()
         builder.setSession("Thikah Net Turbo")
         builder.addAddress("10.0.0.2", 32)
+        
+        // إضافة DNS أساسي واحتياطي لضمان عدم انقطاع الاستجابة
         builder.addDnsServer("1.1.1.1")
+        builder.addDnsServer("8.8.8.8")
         builder.addRoute("1.1.1.1", 32)
-        builder.setMtu(1500)
+        builder.addRoute("8.8.8.8", 32)
+        
+        // ضبط MTU مناسب لشبكات LTE لمنع تقطيع الحزم
+        builder.setMtu(1280)
 
         vpnInterface = builder.establish()
         if (vpnInterface != null) {
@@ -50,7 +107,7 @@ class DnsVpnService : VpnService() {
 
     private fun startDnsForwarder() {
         val fd = vpnInterface?.fileDescriptor ?: return
-        thread {
+        executor.execute {
             val inputStream = FileInputStream(fd)
             val outputStream = FileOutputStream(fd)
             val packet = ByteBuffer.allocate(32767)
@@ -59,8 +116,14 @@ class DnsVpnService : VpnService() {
                 try {
                     val length = inputStream.read(packet.array())
                     if (length > 0) {
-                        forwardDnsPacket(packet.array(), length, outputStream)
+                        // نسخ الحزمة فوراً لمنع تلف البيانات عند قراءة الحزمة التالية
+                        val packetCopy = ByteArray(length)
+                        System.arraycopy(packet.array(), 0, packetCopy, 0, length)
                         packet.clear()
+
+                        executor.execute {
+                            forwardDnsPacket(packetCopy, length, outputStream)
+                        }
                     }
                 } catch (e: Exception) {
                     if (isRunning) e.printStackTrace()
@@ -83,27 +146,31 @@ class DnsVpnService : VpnService() {
         val dnsQuery = ByteArray(dnsPayloadLength)
         System.arraycopy(rawPacket, dnsPayloadOffset, dnsQuery, 0, dnsPayloadLength)
 
-        thread {
-            try {
-                DatagramSocket().use { socket ->
-                    protect(socket)
-                    socket.soTimeout = 2000
-                    val targetAddress = InetAddress.getByName("1.1.1.1")
-                    val outPacket = DatagramPacket(dnsQuery, dnsQuery.size, targetAddress, 53)
-                    socket.send(outPacket)
+        // استخراج عنوان خادم DNS الوجهة من الحزمة (1.1.1.1 أو 8.8.8.8)
+        val destIpBytes = ByteArray(4)
+        System.arraycopy(rawPacket, 16, destIpBytes, 0, 4)
 
-                    val responseBuffer = ByteArray(1024)
-                    val inPacket = DatagramPacket(responseBuffer, responseBuffer.size)
-                    socket.receive(inPacket)
+        try {
+            DatagramSocket().use { socket ->
+                protect(socket)
+                socket.soTimeout = 1500
+                val targetAddress = InetAddress.getByAddress(destIpBytes)
+                val outPacket = DatagramPacket(dnsQuery, dnsQuery.size, targetAddress, 53)
+                socket.send(outPacket)
 
-                    val replyPacket = buildIpv4UdpReply(rawPacket, ipHeaderLen, responseBuffer, inPacket.length)
-                    synchronized(outputStream) {
+                val responseBuffer = ByteArray(1024)
+                val inPacket = DatagramPacket(responseBuffer, responseBuffer.size)
+                socket.receive(inPacket)
+
+                val replyPacket = buildIpv4UdpReply(rawPacket, ipHeaderLen, responseBuffer, inPacket.length)
+                synchronized(outputStream) {
+                    if (isRunning && vpnInterface != null) {
                         outputStream.write(replyPacket)
                     }
                 }
-            } catch (e: Exception) {
-                // تجاهل المهلة المنتهية للحزم الفردية
             }
+        } catch (e: Exception) {
+            // تجاهل المهلة المنتهية للحزم الفردية
         }
     }
 
@@ -152,16 +219,33 @@ class DnsVpnService : VpnService() {
     private fun stopVpn() {
         isRunning = false
         try {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+            wakeLock = null
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        try {
             vpnInterface?.close()
         } catch (e: Exception) {
             e.printStackTrace()
         }
         vpnInterface = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
     override fun onDestroy() {
         stopVpn()
+        executor.shutdownNow()
         super.onDestroy()
     }
 }
