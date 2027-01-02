@@ -15,6 +15,11 @@ import androidx.appcompat.app.AppCompatActivity
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
+
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
@@ -81,6 +86,11 @@ class MainActivity : AppCompatActivity() {
 
         rootLayout.addView(titleText)
         rootLayout.addView(subtitleText)
+                rootLayout.setBackgroundColor(Color.parseColor("#0F172A"))
+        rootLayout.addView(ShieldSignalView(), LinearLayout.LayoutParams(240, 170).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 20 })
+        pingText.background = GradientDrawable().apply { setColor(Color.parseColor("#1E293B")); cornerRadius = 36f; setStroke(2, Color.parseColor("#334155")) }
+        pingText.setPadding(40, 24, 40, 24)
+        
         rootLayout.addView(powerButton)
         rootLayout.addView(statusText)
         rootLayout.addView(pingText)
@@ -163,6 +173,16 @@ class MainActivity : AppCompatActivity() {
                     pingText.text = "سرعة الاستجابة (Ping): الشبكة ضعيفة"
                 }
             }
+        }
+    
+
+    private inner class ShieldSignalView : View(this) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#10B981") }
+        override fun onDraw(c: Canvas) {
+            val cx = width / 2f; val cy = height * 0.36f; val r = width * 0.22f
+            val path = Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy - r * 0.6f); quadTo(cx + r, cy + r * 0.6f, cx, cy + r); quadTo(cx - r, cy + r * 0.6f, cx - r, cy - r * 0.6f); close() }
+            c.drawPath(path, p); p.color = Color.parseColor("#06B6D4")
+            for (i in 1..2) c.drawArc(cx - r * 0.45f * i, cy + r * 0.9f, cx + r * 0.45f * i, cy + r * (1.2f + i * 0.35f), 225f, 90f, false, p)
         }
     }
 }
