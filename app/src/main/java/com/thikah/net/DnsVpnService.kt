@@ -153,15 +153,16 @@ class DnsVpnService : VpnService() {
         try {
             DatagramSocket().use { socket ->
                 protect(socket)
-                socket.soTimeout = 1500
-                val targetAddress = InetAddress.getByAddress(destIpBytes)
-                val outPacket = DatagramPacket(dnsQuery, dnsQuery.size, targetAddress, 53)
-                socket.send(outPacket)
-
-                val responseBuffer = ByteArray(1024)
-                val inPacket = DatagramPacket(responseBuffer, responseBuffer.size)
-                socket.receive(inPacket)
-
+                
+socket.soTimeout = 800
+val servers = listOf(InetAddress.getByAddress(destIpBytes), InetAddress.getByName("8.8.8.8"))
+val responseBuffer = ByteArray(1024)
+val inPacket = DatagramPacket(responseBuffer, responseBuffer.size)
+for (server in servers) {
+    try { socket.send(DatagramPacket(dnsQuery, dnsQuery.size, server, 53)); socket.receive(inPacket); break } catch (_: Exception) {}
+}
+if (inPacket.length <= 0) return
+                
                 val replyPacket = buildIpv4UdpReply(rawPacket, ipHeaderLen, responseBuffer, inPacket.length)
                 synchronized(outputStream) {
                     if (isRunning && vpnInterface != null) {
