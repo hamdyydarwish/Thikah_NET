@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0D1117"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <!-- عنوان التطبيق -->
+    <TextView
+        android:id="@+id/tvAppTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="ثقة نت | Thikah NET"
+        android:textColor="#FFFFFF"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="مسرّع الألعاب ومثبّت البينج الاحترافي"
+        android:textColor="#8B949E"
+        android:textSize="14sp"
+        android:layout_marginBottom="40dp" />
+
+    <!-- أيقونة الدرع المركزية -->
+    <ImageView
+        android:id="@+id/ivShield"
+        android:layout_width="130dp"
+        android:layout_height="130dp"
+        android:src="@drawable/ic_shield_status"
+        android:contentDescription="حالة الحماية والاتصال"
+        android:layout_marginBottom="24dp" />
+
+    <!-- شريط حالة الشبكة والبينج -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="#161B22"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="10dp"
+        android:layout_marginBottom="40dp">
+
+        <ImageView
+            android:id="@+id/ivSignal"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_signal_bars"
+            android:layout_marginEnd="10dp" />
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="الحالة: غير متصل"
+            android:textColor="#00E676"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- زر التشغيل والإيقاف -->
+    <Button
+        android:id="@+id/btnToggleVpn"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:backgroundTint="#00C853"
+        android:text="تفعيل تسريع البينج"
+        android:textColor="#FFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+</LinearLayout>
