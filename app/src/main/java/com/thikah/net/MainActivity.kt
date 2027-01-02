@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -114,7 +115,8 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(this, DnsVpnService::class.java).apply {
                 action = DnsVpnService.ACTION_CONNECT
             }
-            startService(intent)
+            ContextCompat.startForegroundService(this, intent)
+            
             updateUI(true)
             measurePing()
         }
@@ -150,7 +152,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val startTime = System.currentTimeMillis()
                 Socket().use { socket ->
-                    socket.connect(InetSocketAddress("1.1.1.1", 53), 2500)
+                    socket.connect(InetSocketAddress("1.1.1.1",53), 2500)
                 }
                 val ping = System.currentTimeMillis() - startTime
                 runOnUiThread {
