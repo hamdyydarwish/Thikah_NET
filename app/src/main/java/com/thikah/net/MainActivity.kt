@@ -190,4 +190,4 @@ class MainActivity : AppCompatActivity() {
             c.drawArc(cx - 46f, 118f, cx + 46f, 175f, 225f, 90f, false, p)
         }
     }
-
+}
