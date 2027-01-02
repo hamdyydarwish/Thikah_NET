@@ -86,10 +86,11 @@ class MainActivity : AppCompatActivity() {
 
         rootLayout.addView(titleText)
         rootLayout.addView(subtitleText)
-                rootLayout.setBackgroundColor(Color.parseColor("#0F172A"))
-        rootLayout.addView(ShieldSignalView(), LinearLayout.LayoutParams(240, 170).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 20 })
-        pingText.background = GradientDrawable().apply { setColor(Color.parseColor("#1E293B")); cornerRadius = 36f; setStroke(2, Color.parseColor("#334155")) }
-        pingText.setPadding(40, 24, 40, 24)
+                        rootLayout.setBackgroundColor(Color.parseColor("#0F172A"))
+        val shieldParams = LinearLayout.LayoutParams(240, 170)
+        shieldParams.gravity = Gravity.CENTER_HORIZONTAL
+        rootLayout.addView(ShieldSignalView(), shieldParams)
+        
         
         rootLayout.addView(powerButton)
         rootLayout.addView(statusText)
@@ -176,13 +177,17 @@ class MainActivity : AppCompatActivity() {
         }
     
 
-    private inner class ShieldSignalView : View(this) {
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#10B981") }
+        private inner class ShieldSignalView : View(this) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
-            val cx = width / 2f; val cy = height * 0.36f; val r = width * 0.22f
-            val path = Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy - r * 0.6f); quadTo(cx + r, cy + r * 0.6f, cx, cy + r); quadTo(cx - r, cy + r * 0.6f, cx - r, cy - r * 0.6f); close() }
-            c.drawPath(path, p); p.color = Color.parseColor("#06B6D4")
-            for (i in 1..2) c.drawArc(cx - r * 0.45f * i, cy + r * 0.9f, cx + r * 0.45f * i, cy + r * (1.2f + i * 0.35f), 225f, 90f, false, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 7f
+            p.color = Color.parseColor("#10B981")
+            val cx = width / 2f
+            c.drawCircle(cx, 65f, 45f, p)
+            p.color = Color.parseColor("#06B6D4")
+            c.drawArc(cx - 28f, 118f, cx + 28f, 155f, 225f, 90f, false, p)
+            c.drawArc(cx - 46f, 118f, cx + 46f, 175f, 225f, 90f, false, p)
         }
     }
 }
